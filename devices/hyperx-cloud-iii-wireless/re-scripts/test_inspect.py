@@ -162,6 +162,12 @@ class TestQueryStatusSafetyAndParsing(unittest.TestCase):
 
 class TestListenEventsDecoding(unittest.TestCase):
     def test_decode_unsolicited_0x66_events(self) -> None:
+        ev_st_vol = bytes([0x66, 0x05, 0xFE, 0x01]) + bytes(58)
+        self.assertIn("EVENT_SIDETONE_VOLUME (0x05): sidetone_volume = -2 (raw=0xFE, byte[3]=0x01)", lmod.decode_input_report(ev_st_vol))
+
+        ev_pb_mute = bytes([0x66, 0x0E, 0x01, 0x00]) + bytes(58)
+        self.assertIn("EVENT_PLAYBACK_MUTE / SILENT_MODE (0x0E): silent_mode (playback_muted) = True", lmod.decode_input_report(ev_pb_mute))
+
         ev_sidetone_rx = bytes([0x66, 0x09, 0x01, 0x01]) + bytes(58)
         self.assertIn("EVENT_SIDETONE_ON (0x09): sidetone_on = True (raw=0x01)", lmod.decode_input_report(ev_sidetone_rx))
 

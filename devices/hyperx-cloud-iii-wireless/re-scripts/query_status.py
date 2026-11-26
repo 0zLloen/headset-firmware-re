@@ -48,6 +48,7 @@ READ_COMMANDS: List[Tuple[int, str]] = [
 
 UNSOLICITED_EVENTS: Dict[int, str] = {
     0x02: "EVENT_AUTO_SHUTDOWN (0x02)",
+    0x05: "EVENT_SIDETONE_VOLUME (0x05)",
     0x07: "EVENT_MIC_CONNECTED (0x07)",
     0x08: "EVENT_SILENT_MODE / PLAYBACK_MUTE (0x08)",
     0x09: "EVENT_SIDETONE_ON (0x09)",
@@ -55,6 +56,7 @@ UNSOLICITED_EVENTS: Dict[int, str] = {
     0x0B: "EVENT_WIRELESS_STATUS (0x0B)",
     0x0C: "EVENT_CHARGING (0x0C)",
     0x0D: "EVENT_BATTERY (0x0D)",
+    0x0E: "EVENT_PLAYBACK_MUTE / SILENT_MODE (0x0E)",
     0x0F: "EVENT_NOISE_GATE (0x0F)",
 }
 
@@ -148,11 +150,12 @@ def parse_66_response(resp: bytes) -> Parsed66Response:
     elif cmd in (0x86, 0x0A):
         extra = f", byte[3]=0x{b3:02X}" if b3 != 0 else ""
         summary = f"mic_muted = {b2 == 1} (raw=0x{b2:02X}{extra})"
-    elif cmd in (0x87, 0x08):
+    elif cmd in (0x87, 0x08, 0x0E):
         summary = f"silent_mode (playback_muted) = {b2 == 1} (raw=0x{b2:02X})"
-    elif cmd == 0x88:
+    elif cmd in (0x88, 0x05):
         signed_vol = b2 - 256 if b2 >= 128 else b2
-        summary = f"sidetone_volume = {signed_vol:+d} (raw=0x{b2:02X})"
+        extra = f", byte[3]=0x{b3:02X}" if b3 != 0 else ""
+        summary = f"sidetone_volume = {signed_vol:+d} (raw=0x{b2:02X}{extra})"
     elif cmd in (0x89, 0x0D):
         raw_mv = (b2 << 8) | b3
         valid = (b2 != 0 or b3 != 0) and b4 <= 100
