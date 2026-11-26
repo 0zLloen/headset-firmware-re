@@ -13,7 +13,7 @@ usb:
     firmware_version: v3.1.0.9
     report_descriptor_lengths: [150]
     evidence: verified
-    source: lsusb -v, /sys/bus/usb/devices/1-3, /sys/class/hidraw/hidraw7/device/report_descriptor, and 0x66 0x81 identity query (returns 66 81 b7 06 f0 03 09 31 20 "HP, IncHyperX Cloud III Wireless") on a retail headset over USB-C cable, 2026-11-16/17
+    source: lsusb -v, /sys/bus/usb/devices/1-3, /sys/class/hidraw/hidraw7/device/report_descriptor, 0x66 0x81 identity query (returns 66 81 b7 06 f0 03 09 31 20 "HP, IncHyperX Cloud III Wireless"), and live RACE 0x1E08 build query ("ab156x_evb" / "IoT_SDK_for_BT_Audio" / "2023/12/04 18:15:55 GMT +08:00") on a retail headset over USB-C cable, 2026-11-16/26
   - role: receiver-application
     vid_pid: "03f0:05b7"
     bcd_device: "0x4109"
@@ -22,7 +22,7 @@ usb:
     firmware_version: v4.1.0.9
     report_descriptor_lengths: [0, 0, 0, 187]
     evidence: verified
-    source: lsusb -v, /sys/bus/usb/devices/1-1, /proc/asound/card1, /sys/class/hidraw/hidraw1/device/report_descriptor, and 0x66 0x81..0x8F read-only queries on a retail 2.4 GHz USB receiver, 2026-11-16/17; bcdDevice 0x4109 is receiver firmware v4.1.0.9, while 0x66 0x81 through the receiver reports paired headset firmware 0x3109 (v3.1.0.9)
+    source: lsusb -v, /sys/bus/usb/devices/1-1, /proc/asound/card1, /sys/class/hidraw/hidraw1/device/report_descriptor, 0x66 0x81..0x8F read-only queries, and live RACE 0x1E08 build query ("ab156x_evb" / "IoT_SDK_for_BT_Audio" / "2023/12/04 17:13:57 GMT +08:00") on a retail 2.4 GHz USB receiver, 2026-11-16/26
   - role: receiver-application
     vid_pid: "03f0:0c9d"
     bcd_device: "0x4109"
@@ -38,28 +38,174 @@ usb:
 
 mcu:
   - component: headset
-    part: Airoha (MediaTek) AB1565 (AB1565_Headset on headset_ref_design; ARM Cortex-M4F + HiFi Mini DSP + BT 5.3 / ULL 2.0 2.4 GHz radio + USB 2.0 FS)
-    flash_bytes: 8388608
-    ram_bytes: 524288
+    part: Airoha (MediaTek) AB1565 (AB1565_Headset on headset_ref_design; ARM Cortex-M4F + HiFi Mini DSP + 8 MB SiP SPI NOR flash + BT 5.3 / ULL 2.0 2.4 GHz radio + USB 2.0 FS)
     evidence: verified
-    source: TLV 0x0020 ("AB1565_Headset"), TLV 0x0021 ("headset_ref_design"), and TLV 0x0012 4-partition table (writing up to 0x004A1000) in Assets/Firmware/03F006B7.bin (v3.1.0.9, SHA-256 17ee8f1369f47ddded1bf916ac89d35ac30d2612828203d65fee11d9b6cd3324), 2026-11-17
+    source: TLV 0x0020 ("AB1565_Headset") and TLV 0x0021 ("headset_ref_design") in 03F006B7.bin (v3.1.0.9), plus live RACE 0x1E08 ("ab156x_evb", "IoT_SDK_for_BT_Audio") and on-chip 8 MB partition table read via RACE 0x0403 on 03f0:06b7, 2026-11-17/26
   - component: receiver
-    part: Airoha (MediaTek) AB1565 (AB1565_ULL2_DONGLE on dongle_ref_design; ARM Cortex-M4F + HiFi Mini DSP + ULL 2.0 2.4 GHz radio + USB 2.0 FS)
-    flash_bytes: 4194304
-    ram_bytes: 524288
+    part: Airoha (MediaTek) AB1565 (AB1565_ULL2_DONGLE on dongle_ref_design; ARM Cortex-M4F + HiFi Mini DSP + 4 MB SiP SPI NOR flash + ULL 2.0 2.4 GHz radio + USB 2.0 FS)
     evidence: verified
-    source: TLV 0x0020 ("AB1565_ULL2_DONGLE"), TLV 0x0021 ("dongle_ref_design"), and TLV 0x0012 3-partition table (writing up to 0x0024C000) in Assets/Firmware/03F005B7.bin (v4.1.0.9, SHA-256 21f092b1d8d54675ff38964801a189a2146dcc034f7a711a3ac98662b75ec1d0), 2026-11-17
+    source: TLV 0x0020 ("AB1565_ULL2_DONGLE") and TLV 0x0021 ("dongle_ref_design") in 03F005B7.bin (v4.1.0.9), plus live RACE 0x1E08 ("ab156x_evb", "IoT_SDK_for_BT_Audio") and on-chip 4 MB partition table read via RACE 0x0403 on 03f0:05b7, 2026-11-17/26
+
+firmware:
+  - component: receiver
+    version: v4.1.0.9
+    file: 03F005B7.bin
+    sha256: "21f092b1d8d54675ff38964801a189a2146dcc034f7a711a3ac98662b75ec1d0"
+    url: https://files.hyperx.com/software-installers/Ngenuity_Installer/HyperX_NGENUITY_Installer_2.38.0.0.exe
+    inside: HyperX_NGENUITY_Installer_2.38.0.0.exe > Setup_2.38.0.0_x64.msix > Assets/Firmware/03F005B7.bin
+    evidence: verified
+    source: Extracted read-only from HyperX_NGENUITY_Installer_2.38.0.0.exe (435,177,264 B) and verified with re-scripts/inspect_fota_package.py, 2026-11-17
+  - component: receiver
+    version: v4.1.0.9
+    file: 03F00C9D.bin
+    sha256: "21f092b1d8d54675ff38964801a189a2146dcc034f7a711a3ac98662b75ec1d0"
+    url: https://files.hyperx.com/software-installers/Ngenuity_Installer/HyperX_NGENUITY_Installer_2.38.0.0.exe
+    inside: HyperX_NGENUITY_Installer_2.38.0.0.exe > Setup_2.38.0.0_x64.msix > Assets/Firmware/03F00C9D.bin
+    evidence: verified
+    source: Extracted read-only from HyperX_NGENUITY_Installer_2.38.0.0.exe (byte-for-byte identical to 03F005B7.bin), 2026-11-17
+  - component: headset
+    version: v3.1.0.9
+    file: 03F006B7.bin
+    sha256: "17ee8f1369f47ddded1bf916ac89d35ac30d2612828203d65fee11d9b6cd3324"
+    url: https://files.hyperx.com/software-installers/Ngenuity_Installer/HyperX_NGENUITY_Installer_2.38.0.0.exe
+    inside: HyperX_NGENUITY_Installer_2.38.0.0.exe > Setup_2.38.0.0_x64.msix > Assets/Firmware/03F006B7.bin
+    evidence: verified
+    source: Extracted read-only from HyperX_NGENUITY_Installer_2.38.0.0.exe (435,177,264 B) and verified with re-scripts/inspect_fota_package.py, 2026-11-17
+  - component: headset
+    version: v3.1.0.9
+    file: 03F00E9D.bin
+    sha256: "17ee8f1369f47ddded1bf916ac89d35ac30d2612828203d65fee11d9b6cd3324"
+    url: https://files.hyperx.com/software-installers/Ngenuity_Installer/HyperX_NGENUITY_Installer_2.38.0.0.exe
+    inside: HyperX_NGENUITY_Installer_2.38.0.0.exe > Setup_2.38.0.0_x64.msix > Assets/Firmware/03F00E9D.bin
+    evidence: verified
+    source: Extracted read-only from HyperX_NGENUITY_Installer_2.38.0.0.exe (byte-for-byte identical to 03F006B7.bin), 2026-11-17
+
+flash_layout:
+  # Headset (03f0:06b7, 8 MB SPI NOR flash mapped at XIP 0x08000000..0x087FFFFF)
+  - component: headset
+    start: "0x00000000"
+    end: "0x00002FFF"
+    name: partition_table_and_security_headers
+    preserve: true
+    evidence: verified
+    source: Live on-chip partition table read via RACE_STORAGE_PAGE_READ (0x0403) on 03f0:06b7 (0x00000000 table + type 0x08 0x00001000..0x00001FFF + type 0x01 0x00002000..0x00002FFF), 2026-11-26
+  - component: headset
+    start: "0x00003000"
+    end: "0x00012FFF"
+    name: bootloader
+    preserve: true
+    evidence: verified
+    source: Live on-chip partition table (type 0x03) and ARM Thumb-2 entry prologue (df f8 48 d0 72 b6) read via RACE 0x0403 on 03f0:06b7, 2026-11-26
+  - component: headset
+    start: "0x00013000"
+    end: "0x00132FFF"
+    name: dsp0_firmware
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x06, 1,152 KB slot) and FOTA TLV 0x0012 Partition 0 (764 KB payload at 0x00013000) on 03f0:06b7, 2026-11-26
+  - component: headset
+    start: "0x00133000"
+    end: "0x0032BFFF"
+    name: cm4_application_firmware
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x04, 2,020 KB slot), ARM Thumb-2 entry prologue (df f8 b8 d0 72 b6), and FOTA TLV 0x0012 Partition 1 (1,452 KB payload) on 03f0:06b7, 2026-11-26
+  - component: headset
+    start: "0x0032C000"
+    end: "0x0033FFFF"
+    name: nvdm_default
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x44 / DUMMYEND, 80 KB), "NVDM" header magic, and FOTA TLV 0x0012 Partition 2 on 03f0:06b7, 2026-11-26
+  - component: headset
+    start: "0x00340000"
+    end: "0x0040AFFF"
+    name: reserved_unused
+    preserve: true
+    evidence: verified
+    source: Live on-chip partition table (type 0x0F, 812 KB, erased 0xFF at 0x00340000, not updated by FOTA) via RACE 0x0403 on 03f0:06b7, 2026-11-26
+  - component: headset
+    start: "0x0040B000"
+    end: "0x004A0FFF"
+    name: rofs_voice_prompts
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x0A, 600 KB), "ROFS" header magic (29 entries including 1_Adapter_Not_Found.mp3, Power_On.mp3), and FOTA TLV 0x0012 Partition 3 on 03f0:06b7, 2026-11-26
+  - component: headset
+    start: "0x004A1000"
+    end: "0x007F5FFF"
+    name: fota_staging_and_offline_syslog
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x07, 3,412 KB), RACE_FOTA_PARTITION_INFO_QUERY 0x1C00 (start 0x004A1000, usable 0x00354000), and "OFFLINE_DUMP_V1_SYSLOG" header on 03f0:06b7, 2026-11-26
+  - component: headset
+    start: "0x007F6000"
+    end: "0x007FFFFF"
+    name: nvdm_persistent_pairing_and_calibration
+    preserve: true
+    evidence: verified
+    source: Live on-chip partition table (type 0x09, 40 KB at end of 8 MB flash, untouched by FOTA) via RACE 0x0403 on 03f0:06b7, 2026-11-26
+  # Receiver (03f0:05b7, 4 MB SPI NOR flash mapped at XIP 0x08000000..0x083FFFFF)
+  - component: receiver
+    start: "0x00000000"
+    end: "0x00002FFF"
+    name: partition_table_and_security_headers
+    preserve: true
+    evidence: verified
+    source: Live on-chip partition table read via RACE_STORAGE_PAGE_READ (0x0403) on 03f0:05b7 (0x00000000 table + type 0x08 + type 0x01), 2026-11-26
+  - component: receiver
+    start: "0x00003000"
+    end: "0x00012FFF"
+    name: bootloader
+    preserve: true
+    evidence: verified
+    source: Live on-chip partition table (type 0x03) and ARM Thumb-2 entry prologue (df f8 48 d0 72 b6) read via RACE 0x0403 on 03f0:05b7, 2026-11-26
+  - component: receiver
+    start: "0x00013000"
+    end: "0x000E1FFF"
+    name: dsp0_firmware
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x06, 828 KB slot) and FOTA TLV 0x0012 Partition 0 (612 KB payload at 0x00013000) on 03f0:05b7, 2026-11-26
+  - component: receiver
+    start: "0x000E2000"
+    end: "0x0023DFFF"
+    name: cm4_application_firmware
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x04, 1,392 KB slot), ARM Thumb-2 entry prologue (df f8 b8 d0 72 b6), and FOTA TLV 0x0012 Partition 1 (1,232 KB payload) on 03f0:05b7, 2026-11-26
+  - component: receiver
+    start: "0x0023E000"
+    end: "0x0024BFFF"
+    name: nvdm_default
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x44 / DUMMYEND, 56 KB), "NVDM" header magic, and FOTA TLV 0x0012 Partition 2 on 03f0:05b7, 2026-11-26
+  - component: receiver
+    start: "0x0024C000"
+    end: "0x003F7FFF"
+    name: fota_staging_and_offline_syslog
+    preserve: false
+    evidence: verified
+    source: Live on-chip partition table (type 0x07, 1,712 KB), RACE_FOTA_PARTITION_INFO_QUERY 0x1C00 (start 0x0024C000, usable 0x001AB000), and "OFFLINE_DUMP_V1_SYSLOG" header on 03f0:05b7, 2026-11-26
+  - component: receiver
+    start: "0x003F8000"
+    end: "0x003FFFFF"
+    name: nvdm_persistent_pairing_and_calibration
+    preserve: true
+    evidence: verified
+    source: Live on-chip partition table (type 0x09, 32 KB at end of 4 MB flash, untouched by FOTA) via RACE 0x0403 on 03f0:05b7, 2026-11-26
 
 bootloader:
-  protocol: Airoha RACE (Remote Access Command Engine) over USB HID (Report ID 0x06 Output / 0x07 Input on 0xFF13:0x0001 Col01, driven by AirohaHidCoreLib.dll and NGenuity2Helper.exe Cloud3WirelessUpdater.cs)
-  entry: In-application FOTA staging via RaceFotaStart / RaceDiffFlashPartitionEraseStorage / RaceStoragePageProgram / RaceCheckIntegrity / RaceCommit (no separate USB DFU PID)
+  protocol: Airoha RACE (Remote Access Command Engine) over USB HID on 0xFF13:0x0001 (62-byte Report ID 0x06 Output [0x06, u16 LE len, RACE frame] polled via USB Control GET_REPORT Report ID 0x07 Input [0x07, u16 LE chunk_len, chunk]; driven by AirohaHidCoreLib.dll and NGenuity2Helper.exe Cloud3WirelessUpdater.cs)
+  entry: In-application FOTA staging via RaceFotaStart / RaceDiffFlashPartitionEraseStorage / RaceStoragePageProgram / RaceCheckIntegrity / RaceCommit (no separate USB DFU PID); read-only RACE commands including 0x0301, 0x1E08, 0x1C00, and 0x0403 (flash page read) are active in normal application mode
   evidence: verified
-  source: Extracted 03F005B7.bin, 03F006B7.bin, AirohaHidCoreLib.dll, and NGenuity2Helper.exe from HyperX_NGENUITY_Installer_2.38.0.0.exe, 2026-11-17 (see firmware-updater.md)
+  source: Extracted 03F005B7.bin, 03F006B7.bin, AirohaHidCoreLib.dll, and NGenuity2Helper.exe from HyperX_NGENUITY_Installer_2.38.0.0.exe (2026-11-17) plus live read-only RACE verification via re-scripts/probe_race.py on 03f0:06b7 and 03f0:05b7 (2026-11-26)
 
 recovery:
-  - method: Official HyperX NGENUITY Airoha FOTA update flow (Cloud3WirelessUpdater.cs flashes 03F005B7.bin/03F00C9D.bin v4.1.0.9 to the 03f0:05b7/0c9d receiver and 03F006B7.bin/03F00E9D.bin v3.1.0.9 to the 03f0:06b7/0e9d wired USB-C headset over Report IDs 0x06/0x07; untouched flash sectors preserve bootloader at 0x00000000..0x00013000, USB PID, product color, and SIRK pairing key)
+  - method: Official HyperX NGENUITY Airoha FOTA update flow (Cloud3WirelessUpdater.cs flashes 03F005B7.bin/03F00C9D.bin v4.1.0.9 to the 03f0:05b7/0c9d receiver and 03F006B7.bin/03F00E9D.bin v3.1.0.9 to the 03f0:06b7/0e9d wired USB-C headset over Report IDs 0x06/0x07; untouched flash sectors preserve bootloader at 0x00000000..0x00012FFF and persistent NVDM at 0x007F6000..0x007FFFFF / 0x003F8000..0x003FFFFF)
     evidence: verified
-    source: HyperX_NGENUITY_Installer_2.38.0.0.exe (Setup_2.38.0.0_x64.msix), 2026-11-17
+    source: HyperX_NGENUITY_Installer_2.38.0.0.exe (Setup_2.38.0.0_x64.msix), 2026-11-17, and live on-chip partition tables verified via RACE 0x0403, 2026-11-26
 
 related_firmware:
   - name: HyperHeadset
@@ -74,6 +220,9 @@ related_firmware:
   - name: HeadsetControl
     url: https://github.com/Sapd/HeadsetControl
     note: Open-source headset battery/sidetone control tool tracking HyperX Cloud III family protocols (see PR #348 and Issue #486)
+  - name: race-toolkit
+    url: https://github.com/auracast-research/race-toolkit
+    note: ERNW / Auracast Research Python toolkit documenting Airoha RACE over USB HID (Report ID 0x06 Output + GET_REPORT 0x07 Input on 0xFF13) and AB156x partition table layout
 
 docs:
   - README.md

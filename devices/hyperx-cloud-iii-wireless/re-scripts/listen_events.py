@@ -5,11 +5,11 @@ Opens matching /dev/hidraw* nodes in read-only mode (os.O_RDONLY | os.O_NONBLOCK
 without sending any output or feature reports, and decodes incoming HID input
 reports across all collections:
   - Report ID 0x66 (0xFF13:0x0001, 62 B): HP/HyperX vendor status notifications
-    (0x07..0x0D) and query replies (0x81..0x8F, with 0x83 SIRK redacted).
-  - Report ID 0x0C (0x000C:0x0001,  3 B): Consumer Control media/volume events
-    (Volume Up 0xE9, Volume Down 0xEA, Mute 0xE2, Play/Pause 0xCD, etc.).
+    (0x02, 0x07..0x0F) and query replies (0x81..0x8F, with 0x83 SIRK redacted).
+  - Report ID 0x0C (0x000C:0x0001,  2 B): Consumer Control media/volume events
+    (Volume Up 0xE9, Volume Down 0xEA, Mute 0xE2, Play/Pause 0xCD, Next 0xB5, Prev 0xB6).
   - Report ID 0x05 (0x000B:0x0005,  2 B): Telephony Headset hook/mute events.
-  - Report IDs 0x07, 0x0B (0xFF00:0x0001, 62 B): Airoha RACE over USB HID input.
+  - Report IDs 0x07 (62 B), 0x0B (3 B) (0xFF13:0x0001): Airoha RACE over USB HID input.
 """
 
 from __future__ import annotations
@@ -32,27 +32,28 @@ from query_status import (
 )
 
 
+# Bit positions verified from the 187-byte 03f0:05b7 HID report descriptor:
+# 0x0C:0x01 (offsets 73..109): 09e9 09ea 09e2 09cd 09b5 09b6 (6 bits + 2 padding bits).
 CONSUMER_BIT_NAMES: dict[int, str] = {
     0: "Volume Increment (0xE9)",
     1: "Volume Decrement (0xEA)",
     2: "Mute (0xE2)",
-    3: "Scan Next Track (0xB5)",
-    4: "Scan Previous Track (0xB6)",
-    5: "Stop (0xB7)",
-    6: "Play/Pause (0xCD)",
-    7: "Fast Forward (0xB3)",
-    8: "Rewind (0xB4)",
+    3: "Play/Pause (0xCD)",
+    4: "Scan Next Track (0xB5)",
+    5: "Scan Previous Track (0xB6)",
 }
 
+# Bit positions verified from the 77-byte 0x000B:0x0005 Telephony HID descriptor:
+# 0920 (bit 0), 092f (bit 1), 0924 0921 0997 092a 0950 (bits 2..6), 0907/0x09:0x01 (bit 7).
 TELEPHONY_BIT_NAMES: dict[int, str] = {
     0: "Hook Switch (0x20)",
-    1: "Redial (0x24)",
-    2: "Flash (0x21)",
-    3: "Phone Mute (0x2F)",
-    4: "Drop (0x26)",
-    5: "Speed Dial (0x50)",
-    6: "Programmable Button (0x07)",
-    7: "Line Busy Tone (0x97)",
+    1: "Phone Mute (0x2F)",
+    2: "Redial (0x24)",
+    3: "Flash (0x21)",
+    4: "Line Busy Tone (0x97)",
+    5: "Line (0x2A)",
+    6: "Speed Dial (0x50)",
+    7: "Programmable Button (0x07 / Button 1)",
 }
 
 
@@ -116,6 +117,17 @@ def decode_input_report(report: bytes) -> str:
         return f"[0x05 Telephony] bits=0x{bits:02X} -> {', '.join(active)}"
     if rid in (0x07, 0x0B):
         col = "Col01 Local" if rid == 0x07 else "Col02 Relay"
+        # Report ID 0x07 carries a 2-byte uint16 LE chunk length at report[1:3]
+        # followed by the Airoha RACE stream starting at report[3].
+        if rid == 0x07 and len(report) >= 9:
+            chunk_len = struct.unpack_from("<H", report, 1)[0]
+            if chunk_len >= 6 and report[3] in (0x05, 0x15):
+                race_ch, race_type, race_len, race_id = struct.unpack_from("<BBHH", report, 3)
+                return (
+                    f"[0x{rid:02X} Airoha RACE {col}] chunk={chunk_len} B "
+                    f"ch=0x{race_ch:02X} type=0x{race_type:02X} len={race_len} race_id=0x{race_id:04X}"
+                )
+            return f"[0x{rid:02X} Airoha RACE {col}] chunk={chunk_len} B"
         if len(report) >= 7:
             race_ch, race_type, race_len, race_id = struct.unpack_from("<BBHH", report, 1)
             return (
@@ -143,7 +155,7 @@ def listen_hidraw_events(
 
         start = time.monotonic()
         event_count = 0
-        while True:
+        while fds:
             elapsed = time.monotonic() - start
             remaining = duration_s - elapsed
             if remaining <= 0:
@@ -153,6 +165,16 @@ def listen_hidraw_events(
                 try:
                     data = os.read(fd, 256)
                 except BlockingIOError:
+                    continue
+                except OSError as exc:
+                    ts = time.monotonic() - start
+                    pid, dev_node, _ = fds.pop(fd)
+                    print(f"[{ts:7.3f}s] {dev_node} ({VID}:{pid}) disconnected ({exc}); continuing on remaining device(s).")
+                    sys.stdout.flush()
+                    try:
+                        os.close(fd)
+                    except OSError:
+                        pass
                     continue
                 if not data:
                     continue

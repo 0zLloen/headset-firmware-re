@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import inspect_fota_package as fmod  # noqa: E402
 import inspect_usb_hid as mod  # noqa: E402
 import listen_events as lmod  # noqa: E402
+import probe_race as rmod  # noqa: E402
 import query_status as qmod  # noqa: E402
 
 
@@ -161,8 +162,16 @@ class TestQueryStatusSafetyAndParsing(unittest.TestCase):
 
 class TestListenEventsDecoding(unittest.TestCase):
     def test_decode_unsolicited_0x66_events(self) -> None:
+        ev_sidetone_rx = bytes([0x66, 0x09, 0x01, 0x01]) + bytes(58)
+        self.assertIn("EVENT_SIDETONE_ON (0x09): sidetone_on = True (raw=0x01)", lmod.decode_input_report(ev_sidetone_rx))
+
         ev_mute = bytes([0x66, 0x0A, 0x01, 0x01]) + bytes(58)
         self.assertIn("EVENT_MIC_MUTE (0x0A): mic_muted = True (raw=0x01, byte[3]=0x01)", lmod.decode_input_report(ev_mute))
+
+        ev_chg_on = bytes([0x66, 0x0C, 0x01]) + bytes(59)
+        self.assertIn("EVENT_CHARGING (0x0C): charging = Charging (1)", lmod.decode_input_report(ev_chg_on))
+        ev_chg_off = bytes([0x66, 0x0C, 0x00]) + bytes(59)
+        self.assertIn("EVENT_CHARGING (0x0C): charging = NotCharging (0)", lmod.decode_input_report(ev_chg_off))
 
         ev_batt = bytes([0x66, 0x0D, 0x10, 0x45, 100]) + bytes(57)
         self.assertIn("battery = 100% (voltage=4165 mV / 0x1045)", lmod.decode_input_report(ev_batt))
@@ -177,13 +186,78 @@ class TestListenEventsDecoding(unittest.TestCase):
 
     def test_decode_consumer_and_telephony_reports(self) -> None:
         self.assertIn("Volume Increment (0xE9)", lmod.decode_input_report(bytes([0x0C, 0x01])))
+        self.assertIn("Volume Decrement (0xEA)", lmod.decode_input_report(bytes([0x0C, 0x02])))
+        self.assertIn("Play/Pause (0xCD)", lmod.decode_input_report(bytes([0x0C, 0x08])))
+        self.assertIn("Scan Next Track (0xB5)", lmod.decode_input_report(bytes([0x0C, 0x10])))
+        self.assertIn("Scan Previous Track (0xB6)", lmod.decode_input_report(bytes([0x0C, 0x20])))
         self.assertIn("Release (0x0000)", lmod.decode_input_report(bytes([0x0C, 0x00])))
         self.assertIn("Hook Switch (0x20)", lmod.decode_input_report(bytes([0x05, 0x01])))
+        self.assertIn("Phone Mute (0x2F)", lmod.decode_input_report(bytes([0x05, 0x02])))
+        self.assertIn("Programmable Button (0x07 / Button 1)", lmod.decode_input_report(bytes([0x05, 0x80])))
 
     def test_decode_airoha_race_report(self) -> None:
-        race_pkt = bytes([0x07, 0x05, 0x5B, 0x06, 0x00, 0x02, 0x1C]) + bytes(55)
-        self.assertIn("[0x07 Airoha RACE Col01 Local]", lmod.decode_input_report(race_pkt))
-        self.assertIn("race_id=0x1C02", lmod.decode_input_report(race_pkt))
+        # Verified 0x07 format: [0x07, chunk_len_lo, chunk_len_hi, 0x05, 0x5B, race_len_lo, race_len_hi, id_lo, id_hi, ...]
+        race_pkt = bytes([0x07, 0x08, 0x00, 0x05, 0x5B, 0x04, 0x00, 0x00, 0x1C]) + bytes(53)
+        decoded = lmod.decode_input_report(race_pkt)
+        self.assertIn("[0x07 Airoha RACE Col01 Local]", decoded)
+        self.assertIn("chunk=8 B", decoded)
+        self.assertIn("race_id=0x1C00", decoded)
+
+
+class TestProbeRaceSafetyAndParsing(unittest.TestCase):
+    def test_refuses_write_erase_and_fota_commit_commands(self) -> None:
+        for dangerous_id in (0x0402, 0x0404, 0x1C01, 0x1C02, 0x1C03, 0x1C06, 0x1C08, 0x1C0A, 0x0CC0):
+            with self.assertRaises(ValueError):
+                rmod.build_race_hid_output_report(dangerous_id)
+
+    def test_build_race_hid_output_report_format(self) -> None:
+        pkt = rmod.build_race_hid_output_report(rmod.RACE_FOTA_PARTITION_INFO_QUERY, b"\x00")
+        self.assertEqual(len(pkt), 62)
+        # 0x06, len=7 (0x0007), 0x05, 0x5A, race_len=3 (0x0003), race_id=0x1C00, payload=0x00
+        self.assertEqual(pkt[:10], bytes([0x06, 0x07, 0x00, 0x05, 0x5A, 0x03, 0x00, 0x00, 0x1C, 0x00]))
+        self.assertEqual(pkt[10:], bytes(52))
+
+    def test_parse_sdk_build_and_fota_responses(self) -> None:
+        sdk_body = bytes.fromhex("15 49 6f 54 5f 53 44 4b 5f 66 6f 72 5f 42 54 5f 41 75 64 69 6f 00")
+        self.assertEqual(rmod.parse_sdk_version_body(sdk_body), "IoT_SDK_for_BT_Audio")
+
+        bld_body = (
+            b"\x00"
+            + b"ab156x_evb".ljust(16, b"\x00")
+            + b"IoT_SDK_for_BT_Audio".ljust(48, b"\x00")
+            + b"2023/12/04 18:15:55 GMT +08:00".ljust(48, b"\x00")
+        )
+        bld = rmod.parse_build_version_body(bld_body)
+        self.assertEqual(bld.status, 0)
+        self.assertEqual(bld.board_name, "ab156x_evb")
+        self.assertEqual(bld.sdk_name, "IoT_SDK_for_BT_Audio")
+        self.assertEqual(bld.build_timestamp, "2023/12/04 18:15:55 GMT +08:00")
+
+        fota_body = bytes.fromhex("00 00 00 00 10 4a 00 00 40 35 00")
+        finfo = rmod.parse_fota_partition_info_body(fota_body)
+        self.assertEqual(finfo.status, 0)
+        self.assertEqual(finfo.start_offset, 0x004A1000)
+        self.assertEqual(finfo.length, 0x00354000)
+
+    def test_parse_onchip_partition_table(self) -> None:
+        buf = bytearray(0x0C + 48 * 3)
+        # Entry 0: Bootloader 0x08003000, len 0x00010000, type 0x03
+        buf[0x0C : 0x0C + 12] = bytes.fromhex("00 30 00 08 00 00 00 00 00 00 01 00")
+        buf[0x0C + 36] = 0x03
+        # Entry 1: Unused 0xDEADBEEF, len 0, type 0x0A
+        buf[0x0C + 48 : 0x0C + 60] = bytes.fromhex("ef be ad de 00 00 00 00 00 00 00 00")
+        buf[0x0C + 48 + 36] = 0x0A
+        # Entry 2: End sentinel (type 0xFF)
+        buf[0x0C + 96 + 36] = 0xFF
+
+        entries = rmod.parse_onchip_partition_table(bytes(buf))
+        self.assertEqual(len(entries), 2)
+        self.assertTrue(entries[0].present)
+        self.assertEqual(entries[0].flash_offset, 0x00003000)
+        self.assertEqual(entries[0].length, 0x00010000)
+        self.assertEqual(entries[0].ptype, 0x03)
+        self.assertFalse(entries[1].present)
+        self.assertEqual(entries[1].xip_address, 0xDEADBEEF)
 
 
 class TestInspectFotaPackage(unittest.TestCase):

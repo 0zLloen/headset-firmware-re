@@ -28,6 +28,7 @@ headset-firmware-re/
         │   ├── inspect_usb_hid.py             # Offline HID report descriptor decoder + passive Linux sysfs reader
         │   ├── query_status.py                # Read-only Report ID 0x66 (0x81..0x8F) status probe (refuses < 0x80 writes)
         │   ├── listen_events.py               # Passive O_RDONLY listener for 0x66, 0x0C, 0x05, and 0x07/0x0B reports
+        │   ├── probe_race.py                  # Read-only Airoha RACE probe (0x0301, 0x1E08, 0x1C00, 0x0403 ptable)
         │   ├── inspect_fota_package.py        # Offline Airoha AB1565 FOTA .bin header & SHA-256 verifier
         │   └── test_inspect.py                # Offline unit tests for descriptors, safety guards, and FOTA headers (CI)
         └── udev/

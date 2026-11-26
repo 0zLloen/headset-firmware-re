@@ -10,7 +10,7 @@ All fields in the table below are **Verified** on a retail unit via `lsusb -v`, 
 
 | Field | 2.4 GHz USB Receiver (`03f0:05b7`) | Wired USB-C Headset (`03f0:06b7`) | Evidence | Notes / Source |
 | :--- | :--- | :--- | :--- | :--- |
-| `idVendor` : `idProduct` | `03f0:05b7` | `03f0:06b7` | **Verified** | `lsusb`, 2026-11-16 (alternate PIDs `03f0:0c9d` receiver and `03f0:0e9d` headset are **Inferred** from `HyperHeadset`/`nogenuity`) |
+| `idVendor` : `idProduct` | `03f0:05b7` | `03f0:06b7` | **Verified** | `lsusb`, 2026-11-16 (alternate Rev A PIDs `03f0:0c9d` receiver and `03f0:0e9d` headset are **Verified** from `03F00C9D.bin`, `03F00E9D.bin`, and `Cloud3WirelessUpdater.cs` in NGENUITY `2.38.0.0`, 2026-11-17) |
 | `bcdUSB` / Speed | `2.00` / `12 Mb/s` (Full-Speed) | `2.00` / `12 Mb/s` (Full-Speed) | **Verified** | `bMaxPacketSize0 = 64` on both, `lsusb -v`, 2026-11-16 |
 | `bcdDevice` | `41.09` (`0x4109`) | `31.09` (`0x3109`) | **Verified** | `/sys/bus/usb/devices/1-1/bcdDevice` (`4109`) and `1-3/bcdDevice` (`3109`), 2026-11-16 |
 | Firmware version | `v4.1.0.9` (receiver) / reports paired headset `v3.1.0.9` (`0x3109`) on `0x66 0x81` | `v3.1.0.9` (`0x3109` in both USB `bcdDevice` and `0x66 0x81`) | **Verified** | `bcdDevice` `0x4109` / `0x3109` + `0x66 0x81` identity response (`09 31` at `resp[6..8]`), 2026-11-17 |
@@ -111,7 +111,7 @@ Because neither device declares an Interrupt OUT endpoint, host `write()` calls 
 
 ## 4. Vendor Collection `0xFF13:0x0001` — The `66` Command Set (`Report ID 0x66`)
 
-All 13 read-only query commands (`0x81`..`0x8F`) below were **Verified** on a retail `03f0:05b7` receiver (`/dev/hidraw1`) and `03f0:06b7` wired USB-C headset (`/dev/hidraw7`) via [`re-scripts/query_status.py`](re-scripts/query_status.py) on `2026-11-17`. Unsolicited event IDs (`0x07`, `0x09`..`0x0D`) and write/set opcodes (`0x01`..`0x05`, `0x0F`, `0x1E`) are **Inferred** from [`LennardKittner/HyperHeadset`](https://github.com/LennardKittner/HyperHeadset) (`src/devices/cloud_iii_wireless.rs` and `src/devices/cloud_ii_core_wireless.rs`) and [`esdedev/nogenuity`](https://github.com/esdedev/nogenuity) (`docs/PROTOCOL.md` and `src/devices/wireless.rs`).
+All 13 read-only query commands (`0x81`..`0x8F`) and all 9 unsolicited event IDs (`0x02`, `0x07`..`0x0D`, `0x0F`) below were **Verified** on a retail `03f0:05b7` receiver (`/dev/hidraw1`) and `03f0:06b7` wired USB-C headset (`/dev/hidraw0` / `/dev/hidraw7`) via [`re-scripts/query_status.py`](re-scripts/query_status.py) and [`re-scripts/listen_events.py`](re-scripts/listen_events.py) on `2026-11-17/26`. Write/set opcodes (`0x01`..`0x05`, `0x0F`, `0x1E`) are **Inferred** from [`LennardKittner/HyperHeadset`](https://github.com/LennardKittner/HyperHeadset) (`src/devices/cloud_iii_wireless.rs` and `src/devices/cloud_ii_core_wireless.rs`) and [`esdedev/nogenuity`](https://github.com/esdedev/nogenuity) (`docs/PROTOCOL.md` and `src/devices/wireless.rs`).
 
 ### 4.1 Frame Layout
 
@@ -125,26 +125,34 @@ All 13 read-only query commands (`0x81`..`0x8F`) below were **Verified** on a re
 | **Device identity & headset firmware version** | `0x81` (`129`) | — | — | • Headset ON (`03f0:05b7` receiver): `buf[2..4]` = `b7 08` (`0x08B7`, internal `"Cloud 3 Wireless Atlas headset"` PID in `NGenuity2Helper.exe`), `buf[4..6]` = `f0 03` (`0x03F0`), `buf[6..8]` = `09 31` (`0x3109` = **`v3.1.0.9`**), `buf[8]` = `0x20` (`32`), `buf[9..41]` = `"HP, IncHyperX Cloud III Wireless"`<br>• Wired USB-C (`03f0:06b7`): identical except `buf[2..4]` = `b7 06` (`0x06B7`)<br>• Headset OFF (`03f0:05b7` receiver): `66 81 00 00...` (`vid_pid=0000:0000`, `headset_fw=0x0000`, `len=0`) | **Verified** (2026-11-17) |
 | **Wireless link state** | `0x82` (`130`) | `0x0B` (`11`) | — | `66 82 01 00...` (`buf[2] = 0x01` when headset is on and linked; `0x00` when headset is powered off; unsolicited `66 0b 00 00...` on power-off) | **Verified** (Read & Event, 2026-11-17) |
 | **SIRK / Pairing key** | `0x83` (`131`) | — | **`0x1E` (`30`)** | **Transport-asymmetric**:<br>• On `03f0:05b7` (receiver, headset on or off): `buf[2..18]` is all `0x00` (`0/16` non-zero bytes).<br>• On `03f0:06b7` (wired headset): `buf[2..12]` is `0x00`, and **`buf[12..18]` holds a 6-byte non-zero key/RF address** (redacted).<br>• Set `0x1E`: **DANGEROUS** — resets/overwrites SIRK (`CMDHSCloud3WirelessResetSirk`); never send! | **Verified** (Read & NGENUITY class, 2026-11-17) |
-| **Sidetone (mic monitoring) on/off** | `0x84` (`132`) | `0x09` (`9`) | `0x01` (`1`) | `66 84 00 00...` (`buf[2] = 0x00` off, `0x01` on; `CMDHSCloud3WirelessGetSidetone` / `SetSidetone`) | **Verified** (Read) / **Inferred** (Set/Event) |
+| **Sidetone (mic monitoring) on/off** | `0x84` (`132`) | `0x09` (`9`) | `0x01` (`1`) | • Read `0x84`: `66 84 00 00...` (`buf[2] = 0x00` off, `0x01` on)<br>• Unsolicited `0x09` on 3 s mute-button hold: wired `03f0:06b7` emits `66 09 01 00...` (on) / `66 09 00 00...` (off), while receiver `03f0:05b7` emits `66 09 01 01...` (on) / `66 09 00 01...` (off) (`buf[3] = 0x01` on receiver; `CMDHSCloud3WirelessGetSidetone` / `SetSidetone`) | **Verified** (Read & Event, 2026-11-17/26) / **Inferred** (Set) |
 | **Automatic shutdown timer** | `0x85` (`133`) | `0x02` (`2`) | `0x02` (`2`) | `66 85 0a 00...` (`buf[2] = 0x0A` = `10` minutes when headset is on; `0x00` when headset is off; emits unsolicited `66 02 00 00...` on power-off; `CMDHSCloud3WirelessGetPowerAutoOff` / `SetPowerAutoOff`) | **Verified** (Read & Event, 2026-11-17) / **Inferred** (Set) |
 | **Microphone mute** | `0x86` (`134`) | `0x0A` (`10`) | `0x03` (`3`) | • Read `0x86`: `66 86 00 00...` (`buf[2] = 0x00` unmuted, `0x01` muted)<br>• Unsolicited `0x0A` on physical mute button press: `66 0a 01 01 00...` (muted) and `66 0a 00 01 00...` (unmuted), where `buf[3] = 0x01` indicates physical button / boom present (`CMDHSCloud3WirelessGetMicMuteState` / `SetMicMuteState`) | **Verified** (Read & Event, 2026-11-17) / **Inferred** (Set) |
 | **Playback mute (silent mode)** | `0x87` (`135`) | `0x08` (`8`) | `0x04` (`4`) | • Read `0x87`: `66 87 00 00...` (`buf[2] = 0x00` unmuted)<br>• Unsolicited `0x08` on headset power-off: `66 08 01 00...` (`buf[2] = 0x01` playback muted while disconnected; `CMDHSCloud3WirelessGetPlaybackMuteState` / `SetPlaybackMuteState`) | **Verified** (Read & Event, 2026-11-17) / **Inferred** (Set) |
 | **Sidetone volume level** | `0x88` (`136`) | — | `0x05` (`5`) | `66 88 00 00...` (`buf[2] = 0x00` = `+0` default; signed int8 `-5..+5`, `0xFB..0x05`; `CMDHSCloud3WirelessGetSidetoneVolume` / `SetSidetoneVolume`) | **Verified** (Read) / **Inferred** (Set) |
-| **Battery level & cell voltage** | `0x89` (`137`) | `0x0D` (`13`) | — | • `66 89 10 37 55...` (`85%`, `4151 mV` / `0x1037` charging)<br>• `66 89 10 3d 56...` (`86%`, `4157 mV` / `0x103D` charging)<br>• `66 89 10 45 64...` (`100%`, `4165 mV` / `0x1045` unplugged)<br>• `66 89 00 00 00...` (`0%`, `0 mV` when headset is off; emits unsolicited `66 0d 00 00...` on power-off) | **Verified** (Read & Event, 2026-11-17) |
-| **Charging status** | `0x8A` (`138`) | `0x0C` (`12`) | — | • `66 8a 01 00...` (`buf[2] = 0x01` Charging while USB-C is connected)<br>• `66 8a 00 00...` (`buf[2] = 0x00` NotCharging when unplugged or headset off; `2` full, `3+` error) | **Verified** (Read) / **Inferred** (Event) |
-| **Mic boom connected** | `0x8C` (`140`) | `0x07` (`7`) | — | `66 8c 01 00...` (`buf[2] = 0x01` connected when headset is on; `0x00` when headset is off; emits unsolicited `66 07 00 00...` on power-off; `CMDHSCloud2CoreWirelessGetMicBoomPlugState`) | **Verified** (Read & Event, 2026-11-17) |
+| **Battery level & cell voltage** | `0x89` (`137`) | `0x0D` (`13`) | — | • Read `0x89`: `66 89 10 37 55...` (`85%`, `4151 mV` charging), `66 89 10 45 64...` (`100%`, `4165 mV` unplugged), `66 89 00 00 00...` (`0%` when headset off)<br>• Unsolicited `0x0D`: `66 0d 10 0f 3f 00...` (`63%`, `4111 mV` / `0x100F` live charging tick on both `03f0:05b7` and `03f0:06b7`; `66 0d 00 00...` on power-off) | **Verified** (Read & Event, 2026-11-17/26) |
+| **Charging status** | `0x8A` (`138`) | `0x0C` (`12`) | — | • Read `0x8A`: `66 8a 01 00...` (`Charging` while USB-C connected) / `66 8a 00 00...` (`NotCharging` when unplugged or headset off; `2` full, `3+` error)<br>• Unsolicited `0x0C` on live USB-C unplug/plug: `66 0c 00 00...` (`NotCharging`) and `66 0c 01 00...` (`Charging`) on `03f0:05b7` | **Verified** (Read & Event, 2026-11-17/26) |
+| **Mic boom connected** | `0x8C` (`140`) | `0x07` (`7`) | — | • Read `0x8C`: `66 8c 01 00...` (connected) / `66 8c 00 00...` (disconnected)<br>• Unsolicited `0x07` on live boom plug/unplug: `66 07 01 00...` (plugged) and `66 07 00 00...` (unplugged) on both `03f0:06b7` and `03f0:05b7` (also `66 07 00 00...` on power-off; `CMDHSCloud2CoreWirelessGetMicBoomPlugState`) | **Verified** (Read & Event, 2026-11-17/26) |
 | **Noise gate** | `0x8D` (`141`) | `0x0F` (`15`) | `0x0F` (`15`) | `66 8d 01 00...` (`buf[2] = 0x01` active when headset is on; `0x00` when headset is off; emits unsolicited `66 0f 00 00...` on power-off; `CMDHSCloud2CoreWirelessGetNoiseGateState` / `SetNoiseGateState`) | **Verified** (Read & Event, 2026-11-17) / **Inferred** (Set) |
 | **Product color** | `0x8F` (`143`) | — | — | `66 8f 02 00...` (`buf[2] = 0x02` = Black/Red; `0` = Black/Black, `1` = White/White; **returns `0x02` on `03f0:05b7` even when the headset is powered off**; `CMDHSCloud3WirelessGetColor`) | **Verified** (Read, On & Off, 2026-11-17) |
 
-### 4.3 Verified Live Event Stream (`listen_events.py` on `/dev/hidraw1`)
+### 4.3 Verified Live Event Stream (`listen_events.py` on `/dev/hidraw0` & `/dev/hidraw1`)
 
-Passively monitoring `/dev/hidraw1` (`03f0:05b7`) with [`re-scripts/listen_events.py`](re-scripts/listen_events.py) (**Verified**, 2026-11-17) confirms the following live wire behavior:
+Passively monitoring `/dev/hidraw0` (`03f0:06b7`) and `/dev/hidraw1` (`03f0:05b7`) with [`re-scripts/listen_events.py`](re-scripts/listen_events.py) (**Verified**, 2026-11-17/26) confirms the following live wire behavior:
 1. **Consumer Control Volume Wheel (`Report ID 0x0C`, 2 bytes)**:
    - Each upward detent emits two pairs of press/release reports spaced exactly `4.0 ms` apart (`bInterval = 4` ms): `0c 01` (`Volume Increment 0xE9`) → `+4 ms` → `0c 00` (`Release`) → `+4 ms` → `0c 01` → `+4 ms` → `0c 00`.
    - Each downward detent emits two pairs of `0c 02` (`Volume Decrement 0xEA`) → `+4 ms` → `0c 00` (`Release`).
 2. **Physical Mic Mute Button (`Report ID 0x66`, Event `0x0A`, 62 bytes)**:
    - Pressing the left-earcup mute button emits `66 0a 01 01 00...` (`mic_muted = True`, `byte[3] = 0x01`); pressing it again emits `66 0a 00 01 00...` (`mic_muted = False`, `byte[3] = 0x01`).
-3. **Headset Power-Off 6-Packet Disconnect Burst (`Report ID 0x66`, 62 bytes × 6)**:
+3. **Physical Sidetone Toggle — 3 s Hold on Mic Mute Button (`Report ID 0x66`, Event `0x09`, 62 bytes)**:
+   - Holding the mute button for ~3 seconds emits `66 09 01 00...` (ON) / `66 09 00 00...` (OFF) on wired `03f0:06b7`, and `66 09 01 01...` (ON) / `66 09 00 01...` (OFF) on receiver `03f0:05b7` (receiver sets `byte[3] = 0x01`, matching `0x0A`).
+4. **Detachable Mic Boom Plug/Unplug (`Report ID 0x66`, Event `0x07`, 62 bytes)**:
+   - Plugging in the 3.5 mm boom emits `66 07 01 00...`; unplugging emits `66 07 00 00...` on both `03f0:06b7` and `03f0:05b7` (wireless relay arrives `~292`–`301 ms` after the wired USB-C notification).
+5. **USB-C Charging Plug/Unplug (`Report ID 0x66`, Event `0x0C`, 62 bytes)**:
+   - Unplugging USB-C emits `66 0c 00 00...` (`NotCharging (0)`) on `03f0:05b7` (`~476 ms` after `03f0:06b7` USB disconnect), followed `~2 s` later by an updated battery report (`66 0d 0f 2f 41 00...` = `65%`, `3887 mV`); plugging USB-C back in emits `66 0c 01 00...` (`Charging (1)`).
+6. **Live Battery Tick (`Report ID 0x66`, Event `0x0D`, 62 bytes)**:
+   - Spontaneous battery updates while charging emit `66 0d <v_hi> <v_lo> <pct> 00...` (e.g. `66 0d 10 0f 3f 00...` = `63%`, `4111 mV`) on both `03f0:05b7` and `03f0:06b7`, using the exact same 3-byte payload layout as `0x89`.
+7. **Headset Power-Off 6-Packet Disconnect Burst (`Report ID 0x66`, 62 bytes × 6)**:
    - When the headset powers off, the `03f0:05b7` receiver emits a deterministic 6-report burst spaced `4.0 ms` apart (`20 ms` total):
      1. `+0 ms`: `66 0b 00 00...` (`0x0B` `EVENT_WIRELESS_STATUS` → `wireless_connected = False`)
      2. `+4 ms`: `66 02 00 00...` (`0x02` `EVENT_AUTO_SHUTDOWN` → `auto_shutdown = 0 min`)
@@ -152,6 +160,14 @@ Passively monitoring `/dev/hidraw1` (`03f0:05b7`) with [`re-scripts/listen_event
      4. `+12 ms`: `66 08 01 00...` (`0x08` `EVENT_SILENT_MODE / PLAYBACK_MUTE` → `silent_mode = True`)
      5. `+16 ms`: `66 07 00 00...` (`0x07` `EVENT_MIC_CONNECTED` → `mic_connected = False`)
      6. `+20 ms`: `66 0f 00 00...` (`0x0F` `EVENT_NOISE_GATE` → `noise_gate_on = False`)
+8. **Headset Power-On Reconnect Sequence (`Report ID 0x66` + `0x0C`)**:
+   - When the headset powers back on, `03f0:05b7` emits a 4-packet state sync burst (`4.0 ms` apart), followed `+504 ms` later by wireless link-up, and `+840 ms` later by a 1-step Consumer volume down/up resync nudge:
+     1. `+0 ms`: `66 02 0a 00...` (`0x02` `EVENT_AUTO_SHUTDOWN` → `10 min`)
+     2. `+4 ms`: `66 0d 0f 28 41 00...` (`0x0D` `EVENT_BATTERY` → `65%`, `3880 mV`)
+     3. `+8 ms`: `66 07 01 00...` (`0x07` `EVENT_MIC_CONNECTED` → `True`)
+     4. `+12 ms`: `66 0f 01 00...` (`0x0F` `EVENT_NOISE_GATE` → `True`)
+     5. `+516 ms`: `66 0b 01 00...` (`0x0B` `EVENT_WIRELESS_STATUS` → `wireless_connected = True`)
+     6. `+1356..1368 ms`: `0c 02` (`Vol Down`) → `0c 00` → `0c 01` (`Vol Up`) → `0c 00` (`4.0 ms` apart, prompting the OS to re-sync UAC volume/unmute state)
 
 ### 4.4 Headset-Off Receiver Shadow-Table Behavior (`03f0:05b7`)
 
@@ -163,6 +179,8 @@ When the wireless headset is powered off and unplugged from USB-C, querying `/de
 
 ### 4.5 Purpose of Report IDs `0x06`, `0x07`, `0x0A`, and `0x0B` on `0xFF13:0x0001` (Airoha RACE over USB HID)
 
-Inspection of `NGenuity2Helper.exe` (`Cloud3WirelessUpdater.cs`) and `AirohaHidCoreLib.dll` from `HyperX_NGENUITY_Installer_2.38.0.0.exe` (**Verified**, 2026-11-17; see [`firmware-updater.md`](firmware-updater.md)) settles the role of the four additional vendor report declarations in the 73-byte `0xFF13:0x0001` collection:
-- **Report ID `0x06` (61 B Output, 62 B wire) & Report ID `0x07` (61 B Input, 62 B wire)**: Local **Airoha RACE (Remote Access Command Engine) over USB HID** command/response channel used by `AirohaHidCoreLib.dll` (`[UsbHidPhy]`) to query FOTA state, erase/program SPI flash partitions, verify SHA-256 digests, and commit firmware updates on `03f0:05b7`/`03f0:0c9d` and `03f0:06b7`/`03f0:0e9d`.
-- **Report ID `0x0A` (61 B Output, 62 B wire) & Report ID `0x0B` (2 B Input, 3 B wire)**: Secondary Airoha RACE dongle-relay / notification channel (`check dongle relay HID recipient`).
+Inspection of `NGenuity2Helper.exe` (`Cloud3WirelessUpdater.cs`) and `AirohaHidCoreLib.dll` from `HyperX_NGENUITY_Installer_2.38.0.0.exe` (**Verified**, 2026-11-17) plus live read-only probing with [`re-scripts/probe_race.py`](re-scripts/probe_race.py) (**Verified**, 2026-11-26; see [`firmware-updater.md`](firmware-updater.md)) settles the role and exact wire framing of the four additional vendor report declarations in the 73-byte `0xFF13:0x0001` collection:
+- **Report ID `0x06` (61 B Output, 62 B wire) & Report ID `0x07` (61 B Input, 62 B wire)**: Local **Airoha RACE (Remote Access Command Engine) over USB HID** command/response channel used by `AirohaHidCoreLib.dll` (`[UsbHidPhy]`) on `03f0:05b7`/`03f0:0c9d` and `03f0:06b7`/`03f0:0e9d`:
+  - **Output (`0x06`, `SET_REPORT` via `write()`)**: `[0x06, len_lo, len_hi, <RACE frame...>, 0x00 padding to 62 B]`, where `len` is the `uint16 LE` length of the enclosed RACE frame (`<= 59` B per report).
+  - **Input (`0x07`, polled via USB Control `GET_REPORT (Input, 0x07)` / Linux `HIDIOCGINPUT(62)`)**: `[0x07, chunk_len_lo, chunk_len_hi, <up to 59 B of RACE response stream>]`. Responses are **not** pushed on Interrupt IN (`EP 4 IN`); the host polls `GET_REPORT 0x07` repeatedly until `chunk_len == 0` to reassemble multi-chunk RACE replies (such as 115 B build info or 266 B flash page reads). Stale asynchronous indications (e.g. `05 5C 03 00 80 2C XX` on the receiver) may queue in the `0x07` FIFO and must be drained first.
+- **Report ID `0x0A` (61 B Output, 62 B wire) & Report ID `0x0B` (2 B Input, 3 B wire)**: Secondary Airoha RACE dongle-relay / notification channel (`check dongle relay HID recipient`, **Inferred** from `AirohaHidCoreLib.dll` strings; not yet exercised live).
